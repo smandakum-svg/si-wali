@@ -1,0 +1,1512 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SI-WALI — Sistem Informasi Guru Wali SMAN 2 KUMAI</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Font Awesome 6 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- SheetJS untuk Import / Export Excel (.xlsx) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            kemdik: {
+              dark: '#0B2D5E',
+              primary: '#1E3A8A',
+              gold: '#F59E0B',
+              goldLight: '#FEF3C7',
+              soft: '#F8FAFC',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #F8FAFC; color: #0F172A; overflow-x: hidden; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    @media print {
+      body { background: #ffffff !important; color: #000000 !important; font-size: 11pt !important; }
+      .no-print { display: none !important; }
+      .print-area { box-shadow: none !important; border: none !important; padding: 0 !important; margin: 0 !important; width: 100% !important; max-width: 100% !important; }
+      table { page-break-inside: auto; }
+      tr { page-break-inside: avoid; page-break-after: auto; }
+      @page { size: A4 portrait; margin: 1.5cm; }
+    }
+    .fade-in { animation: fadeIn 0.25s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .loader { border-top-color: #F59E0B; animation: spinner 0.8s linear infinite; }
+    @keyframes spinner { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-amber-200 selection:text-blue-950">
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay" class="no-print hidden fixed inset-0 z-[10000] bg-kemdik-dark/40 backdrop-blur-xs flex flex-col items-center justify-center">
+    <div class="bg-white rounded-2xl px-6 py-5 shadow-2xl flex flex-col items-center gap-3">
+      <div class="loader ease-linear rounded-full border-4 border-t-4 border-slate-200 h-10 w-10"></div>
+      <p id="loading-text" class="text-xs font-bold text-kemdik-dark">Menyinkronkan data...</p>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="no-print fixed top-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Confirmation Modal Container -->
+  <div id="confirm-modal" class="no-print hidden fixed inset-0 z-[9998] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 fade-in border border-slate-100">
+      <div class="flex items-start gap-4">
+        <div class="w-11 h-11 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+          <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+        </div>
+        <div class="flex-1">
+          <h3 id="confirm-title" class="text-base font-bold text-slate-900">Konfirmasi</h3>
+          <p id="confirm-message" class="text-sm text-slate-600 mt-1"></p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 mt-6">
+        <button id="confirm-cancel" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">Batal</button>
+        <button id="confirm-ok" class="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-red-600 hover:bg-red-700 transition shadow-sm">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic App Modal -->
+  <div id="app-modal" class="no-print hidden fixed inset-0 z-[9000] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col fade-in border border-slate-200 overflow-hidden my-auto">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50">
+        <h3 id="app-modal-title" class="text-base sm:text-lg font-bold text-kemdik-dark">Modal Title</h3>
+        <button onclick="closeModal()" class="w-9 h-9 rounded-xl text-slate-500 hover:bg-slate-200 flex items-center justify-center transition">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+      <div id="app-modal-body" class="p-5 overflow-y-auto flex-1"></div>
+    </div>
+  </div>
+
+  <!-- ROOT APP CONTAINER -->
+  <div id="app" class="min-h-screen flex flex-col"></div>
+
+  <script>
+    const FALLBACK_LOGO = "https://placehold.co/120x120/0B2D5E/F59E0B?text=SMAN+2";
+    const SESSION_KEY = "siguwal_sman2kumai_session_v1";
+    const CACHE_KEY = "siguwal_sman2kumai_db_cache_v1";
+    const API_URL = "https://script.google.com/macros/s/AKfycbzJaBeTyRrllAw4bEWgZP5RsVDRAWaT5SjqLJ7ZHgcRDRvlTk4gLQ6cDOzYMSNNknOB/exec";
+
+    let state = {
+      db: {
+        schoolInfo: {
+          province: "Pemerintah Provinsi Kalimantan Tengah • Dinas Pendidikan",
+          name: "SMAN 2 KUMAI",
+          address: "Jl. Bendahara, Kel. Kumai Hilir, Kec. Kumai, Kab. Kotawaringin Barat, Kalimantan Tengah",
+          headmaster: "",
+          headmasterNip: "",
+          academicYear: "2026/2027",
+          semester: "Ganjil",
+          logoUrl: "https://iili.io/oAPZUnj.webp"
+        },
+        teachers: [],
+        students: [],
+        logs: [],
+        reflections: {}
+      },
+      currentUser: null,
+      view: "landing",
+      adminTab: "overview",
+      guruTab: "overview",
+      filterRisk: "all",
+      filterTeacher: "all",
+      studentSearch: "",
+      studentPage: 1,
+      studentPageSize: 25
+    };
+
+    function saveCache(data) {
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify(data)); } catch (e) {}
+    }
+
+    function loadCache() {
+      try {
+        const raw = localStorage.getItem(CACHE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) { return null; }
+    }
+
+    async function callAPI(action, args = []) {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action, args })
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return await res.json();
+    }
+
+    function saveSession() {
+      try {
+        if (state.currentUser) {
+          localStorage.setItem(SESSION_KEY, JSON.stringify({
+            currentUser: state.currentUser,
+            view: state.view,
+            adminTab: state.adminTab,
+            guruTab: state.guruTab
+          }));
+        } else {
+          localStorage.removeItem(SESSION_KEY);
+        }
+      } catch (e) {}
+    }
+
+    function restoreSession() {
+      try {
+        const raw = localStorage.getItem(SESSION_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.currentUser) {
+          state.currentUser = parsed.currentUser;
+          state.view = parsed.view || (parsed.currentUser.role === "admin" ? "admin" : "guru");
+          state.adminTab = parsed.adminTab || "overview";
+          state.guruTab = parsed.guruTab || "overview";
+        }
+      } catch (e) {}
+    }
+
+    function getLogo() {
+      return state.db.schoolInfo?.logoUrl || "https://iili.io/oAPZUnj.webp";
+    }
+
+    function setLoading(show, text = "Menyinkronkan data...") {
+      document.getElementById("loading-text").textContent = text;
+      document.getElementById("loading-overlay").classList.toggle("hidden", !show);
+    }
+
+    function syncDB(callback, silent = false) {
+      if (!silent) setLoading(true);
+      callAPI("apiGetAllData")
+        .then(data => {
+          if (data && data.schoolInfo) {
+            state.db = data;
+            saveCache(data);
+            render();
+          }
+          if (!silent) setLoading(false);
+          if (callback) callback();
+        })
+        .catch(err => {
+          if (!silent) setLoading(false);
+          showToast("Gagal sinkronisasi: " + (err?.message || err), "error");
+        });
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+    }
+
+    function formatDateID(dateStr) {
+      if (!dateStr) return "-";
+      const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+      const d = new Date(dateStr + "T00:00:00");
+      if (isNaN(d)) return dateStr;
+      return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+    }
+
+    function showToast(message, type = "success") {
+      const container = document.getElementById("toast-container");
+      const colors = { success: "bg-emerald-600 text-white", error: "bg-red-600 text-white", warning: "bg-amber-500 text-white", info: "bg-kemdik-dark text-white" };
+      const icons = { success: "fa-circle-check", error: "fa-circle-xmark", warning: "fa-triangle-exclamation", info: "fa-circle-info" };
+      const el = document.createElement("div");
+      el.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium fade-in ${colors[type] || colors.info}`;
+      el.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span class="flex-1">${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity 0.3s ease"; setTimeout(() => el.remove(), 300); }, 3200);
+    }
+
+    let confirmCallback = null;
+    function showConfirm(title, message, onConfirm) {
+      document.getElementById("confirm-title").textContent = title;
+      document.getElementById("confirm-message").textContent = message;
+      confirmCallback = onConfirm;
+      document.getElementById("confirm-modal").classList.remove("hidden");
+    }
+    document.getElementById("confirm-cancel").onclick = () => { document.getElementById("confirm-modal").classList.add("hidden"); confirmCallback = null; };
+    document.getElementById("confirm-ok").onclick = () => { document.getElementById("confirm-modal").classList.add("hidden"); if (confirmCallback) confirmCallback(); confirmCallback = null; };
+
+    function openModal(title, htmlContent) {
+      document.getElementById("app-modal-title").textContent = title;
+      document.getElementById("app-modal-body").innerHTML = htmlContent;
+      document.getElementById("app-modal").classList.remove("hidden");
+    }
+    function closeModal() { document.getElementById("app-modal").classList.add("hidden"); }
+
+    function navigate(view) {
+      state.view = view;
+      saveSession();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      render();
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const username = document.getElementById("login-username").value.trim();
+      const password = document.getElementById("login-password").value.trim();
+
+      if (username === "admin" && password === "admin") {
+        state.currentUser = { role: "admin", id: "admin", name: "Administrator Sekolah" };
+        state.adminTab = "overview";
+        saveSession();
+        showToast("Berhasil masuk sebagai Admin", "success");
+        navigate("admin");
+        return;
+      }
+
+      const teacher = state.db.teachers.find(t => t.username === username && t.password === password);
+      if (teacher) {
+        if (teacher.status !== "Aktif") { showToast("Akun guru ini sedang non-aktif. Hubungi Admin.", "warning"); return; }
+        state.currentUser = { role: "guru", ...teacher };
+        state.guruTab = "overview";
+        saveSession();
+        showToast(`Selamat datang, ${teacher.name}`, "success");
+        navigate("guru");
+        return;
+      }
+      showToast("Username atau password salah!", "error");
+    }
+
+    function logout() {
+      state.currentUser = null;
+      saveSession();
+      showToast("Anda telah keluar dari sistem.", "info");
+      navigate("landing");
+    }
+
+    function render() {
+      const root = document.getElementById("app");
+      if (state.view === "landing") root.innerHTML = renderLandingPage();
+      else if (state.view === "login") root.innerHTML = renderLoginPage();
+      else if (state.view === "admin") root.innerHTML = renderAdminDashboard();
+      else if (state.view === "guru") root.innerHTML = renderGuruDashboard();
+    }
+
+    /*************************************************************************
+     * 1. LANDING PAGE
+     *************************************************************************/
+    function renderLandingPage() {
+      const logo = getLogo();
+      return `
+        <div class="flex flex-col min-h-screen bg-white">
+          <header class="sticky top-0 z-50 bg-kemdik-dark/95 backdrop-blur-md text-white border-b border-white/10 shadow-sm">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <img src="${logo}" onerror="this.src='${FALLBACK_LOGO}'" alt="Logo" class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white p-1 object-contain shadow-md shrink-0" />
+                <div class="truncate">
+                  <div class="text-sm sm:text-lg font-extrabold tracking-tight leading-tight flex items-center gap-2">
+                    <span>SI-WALI</span>
+                    <span class="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-kemdik-gold text-kemdik-dark">2026</span>
+                  </div>
+                  <div class="text-[11px] sm:text-xs text-blue-200 font-medium truncate">${escapeHtml(state.db.schoolInfo.name)} • Sistem Informasi Guru Wali</div>
+                </div>
+              </div>
+              <button onclick="navigate('login')" class="px-4 sm:px-6 py-2.5 rounded-xl bg-kemdik-gold hover:bg-amber-400 text-kemdik-dark font-bold text-xs sm:text-sm shadow-lg shadow-amber-500/20 transition flex items-center gap-2 shrink-0">
+                <i class="fa-solid fa-right-to-bracket"></i><span>Masuk Aplikasi</span>
+              </button>
+            </div>
+          </header>
+
+          <section class="relative overflow-hidden bg-gradient-to-br from-kemdik-dark via-kemdik-primary to-blue-900 text-white">
+            <div class="absolute inset-0 opacity-10 bg-[radial-gradient(#F59E0B_1px,transparent_1px)] [background-size:20px_20px]"></div>
+            <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-24 grid lg:grid-cols-12 gap-10 items-center">
+              <div class="lg:col-span-7 space-y-6 text-center lg:text-left">
+                <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/20 text-xs font-semibold text-amber-300 backdrop-blur-xs">
+                  <i class="fa-solid fa-shield-halved"></i><span>Panduan Guru Wali Kemendikdasmen 2026</span>
+                </div>
+                <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight tracking-tight">
+                  Guru Wali Hadir untuk Setiap Murid: <span class="text-kemdik-gold">Mendampingi Tumbuh Kembang secara Utuh</span>
+                </h1>
+                <p class="text-sm sm:text-base lg:text-lg text-blue-100 leading-relaxed max-w-2xl mx-auto lg:mx-0">
+                  Platform digital resmi <strong>${escapeHtml(state.db.schoolInfo.name)}</strong> untuk mendukung implementasi
+                  <strong>Permendikdasmen 11/2025</strong> dan <strong>Permendikdasmen 6/2026</strong> tentang <strong>Budaya Sekolah Aman dan Nyaman (BSAN)</strong>.
+                </p>
+                <div class="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-2">
+                  <button onclick="navigate('login')" class="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-kemdik-gold hover:bg-amber-400 text-kemdik-dark font-bold text-sm shadow-xl transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-rocket"></i> Mulai Gunakan SI-WALI
+                  </button>
+                  <a href="#pilar" class="w-full sm:w-auto px-7 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-semibold text-sm transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-circle-info"></i> Pelajari 3 Fokus Utama
+                  </a>
+                </div>
+              </div>
+              <div class="lg:col-span-5 flex justify-center">
+                <div class="relative bg-white/10 backdrop-blur-md border border-white/20 rounded-3xl p-6 sm:p-8 shadow-2xl max-w-md w-full">
+                  <div class="flex items-center gap-4 mb-5">
+                    <img src="${logo}" onerror="this.src='${FALLBACK_LOGO}'" alt="Logo" class="w-16 h-16 rounded-2xl bg-white p-1.5 object-contain shadow-md" />
+                    <div>
+                      <div class="text-xs uppercase tracking-wider text-amber-300 font-bold">Ekosistem Pendampingan</div>
+                      <div class="text-xl font-extrabold">${escapeHtml(state.db.schoolInfo.name)}</div>
+                      <div class="text-xs text-blue-200">Aman • Nyaman • Ramah • Personal</div>
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-2 gap-3 text-center">
+                    <div class="bg-white/10 rounded-2xl p-3.5 border border-white/10">
+                      <div class="text-2xl font-extrabold text-kemdik-gold">${state.db.teachers.length}</div>
+                      <div class="text-[11px] text-blue-100 mt-0.5">Guru Wali Terdaftar</div>
+                    </div>
+                    <div class="bg-white/10 rounded-2xl p-3.5 border border-white/10">
+                      <div class="text-2xl font-extrabold text-white">${state.db.students.length}</div>
+                      <div class="text-[11px] text-blue-100 mt-0.5">Murid Dampingan</div>
+                    </div>
+                    <div class="col-span-2 bg-amber-500/20 rounded-2xl p-3.5 border border-amber-400/30 flex items-center justify-between px-4">
+                      <div class="text-left">
+                        <div class="text-[11px] text-amber-200">Filosofi Ki Hadjar Dewantara</div>
+                        <div class="text-xs font-bold text-white">Ing Ngarso • Ing Madyo • Tut Wuri</div>
+                      </div>
+                      <i class="fa-solid fa-graduation-cap text-kemdik-gold text-xl"></i>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="pilar" class="py-16 sm:py-20 bg-kemdik-soft">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <div class="text-center max-w-2xl mx-auto mb-12">
+                <span class="text-xs font-bold uppercase tracking-widest text-kemdik-primary bg-blue-100 px-3 py-1 rounded-full">Fokus Pendampingan</span>
+                <h2 class="text-2xl sm:text-3xl font-extrabold text-kemdik-dark mt-3">3 Pilar Utama Guru Wali</h2>
+                <p class="text-sm sm:text-base text-slate-600 mt-2">Sesuai Pedoman Kemendikdasmen 2026, guru wali mendampingi murid secara personal, berkelanjutan, dan utuh.</p>
+              </div>
+              <div class="grid md:grid-cols-3 gap-6">
+                <div class="bg-white rounded-3xl p-7 shadow-sm border border-slate-200 hover:shadow-xl hover:-translate-y-1 transition">
+                  <div class="w-14 h-14 rounded-2xl bg-blue-100 text-kemdik-primary flex items-center justify-center text-2xl mb-5"><i class="fa-solid fa-book-open-reader"></i></div>
+                  <h3 class="text-lg font-extrabold text-kemdik-dark mb-2">1. Pendampingan Akademik Murid</h3>
+                  <p class="text-sm text-slate-600 leading-relaxed mb-4">Merumuskan target belajar realistis, memantau hasil belajar & literasi/numerasi, refleksi berkala, hingga transisi jenjang.</p>
+                  <ul class="space-y-2 text-xs font-medium text-slate-700">
+                    <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-500"></i> Target & Refleksi Belajar</li>
+                    <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-500"></i> Pemantauan Literasi & Numerasi</li>
+                    <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-500"></i> Pemilihan Mapel & Karier</li>
+                  </ul>
+                </div>
+                <div class="bg-white rounded-3xl p-7 shadow-sm border border-slate-200 hover:shadow-xl hover:-translate-y-1 transition">
+                  <div class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-2xl mb-5"><i class="fa-solid fa-star"></i></div>
+                  <h3 class="text-lg font-extrabold text-kemdik-dark mb-2">2. Kompetensi, Keterampilan & Karakter</h3>
+                  <p class="text-sm text-slate-600 leading-relaxed mb-4">Mengembangkan minat/bakat, kreativitas, kepemimpinan, komunikasi, kolaborasi, serta penguatan karakter.</p>
+                  <ul class="space-y-2 text-xs font-medium text-slate-700">
+                    <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-500"></i> Minat, Bakat & Kreativitas</li>
+                    <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-500"></i> Kepemimpinan & Kolaborasi</li>
+                    <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-500"></i> 7 Kebiasaan Anak Indonesia Hebat</li>
+                  </ul>
+                </div>
+                <div class="bg-white rounded-3xl p-7 shadow-sm border border-slate-200 hover:shadow-xl hover:-translate-y-1 transition">
+                  <div class="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl mb-5"><i class="fa-solid fa-shield-heart"></i></div>
+                  <h3 class="text-lg font-extrabold text-kemdik-dark mb-2">3. Budaya Sekolah Aman & Nyaman</h3>
+                  <p class="text-sm text-slate-600 leading-relaxed mb-4">Deteksi dini risiko psikososial, pencegahan perundungan/kekerasan, komunikasi empatik dalam respons awal.</p>
+                  <ul class="space-y-2 text-xs font-medium text-slate-700">
+                    <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-500"></i> Deteksi Dini 12 Risiko Murid</li>
+                    <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-500"></i> Pencegahan Perundungan & Kekerasan</li>
+                    <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-500"></i> Respons Awal & Kolaborasi BK</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <footer class="bg-kemdik-dark text-blue-100 py-10 mt-auto">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
+              <div class="flex items-center gap-3 text-center md:text-left">
+                <img src="${logo}" onerror="this.src='${FALLBACK_LOGO}'" alt="Logo" class="w-12 h-12 rounded-full bg-white p-1 object-contain" />
+                <div>
+                  <div class="font-extrabold text-white">SI-WALI ${escapeHtml(state.db.schoolInfo.name)}</div>
+                  <div class="text-xs text-blue-200">${escapeHtml(state.db.schoolInfo.address)}</div>
+                </div>
+              </div>
+              <div class="text-center md:text-right text-xs text-blue-200 space-y-1">
+                <div>Referensi: <strong>Permendikdasmen 11/2025</strong> & <strong>Permendikdasmen 6/2026</strong></div>
+                <div>&copy; 2026 ${escapeHtml(state.db.schoolInfo.name)} • Direktorat Jenderal GTK Kemendikdasmen</div>
+              </div>
+            </div>
+          </footer>
+        </div>
+      `;
+    }
+
+    /*************************************************************************
+     * 2. HALAMAN LOGIN
+     *************************************************************************/
+    function renderLoginPage() {
+      const logo = getLogo();
+      return `
+        <div class="min-h-screen bg-gradient-to-br from-kemdik-dark via-kemdik-primary to-slate-900 flex items-center justify-center p-4">
+          <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden fade-in border border-white/20">
+            <div class="bg-kemdik-dark text-white p-6 text-center relative">
+              <button onclick="navigate('landing')" title="Kembali" class="absolute top-4 left-4 w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition">
+                <i class="fa-solid fa-arrow-left"></i>
+              </button>
+              <img src="${logo}" onerror="this.src='${FALLBACK_LOGO}'" alt="Logo" class="w-20 h-20 rounded-full bg-white p-1.5 mx-auto object-contain shadow-lg mb-3" />
+              <h1 class="text-xl font-extrabold tracking-tight">SI-WALI</h1>
+              <p class="text-xs text-amber-300 font-semibold uppercase tracking-wider mt-0.5">${escapeHtml(state.db.schoolInfo.name)}</p>
+              <p class="text-xs text-blue-200 mt-1">Masuk untuk mengelola pendampingan Guru Wali</p>
+            </div>
+            <form onsubmit="handleLogin(event)" class="p-6 sm:p-8 space-y-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Username</label>
+                <div class="relative">
+                  <i class="fa-solid fa-user absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                  <input id="login-username" type="text" required placeholder="Masukkan username..." class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-kemdik-primary text-sm" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Password</label>
+                <div class="relative">
+                  <i class="fa-solid fa-lock absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                  <input id="login-password" type="password" required placeholder="Masukkan password..." class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-kemdik-primary text-sm" />
+                </div>
+              </div>
+              <button type="submit" class="w-full py-3.5 rounded-xl bg-kemdik-dark hover:bg-kemdik-primary text-white font-bold text-sm shadow-lg transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-right-to-bracket"></i> Masuk ke Dashboard
+              </button>
+              <button type="button" onclick="navigate('landing')" class="w-full py-2 text-xs font-semibold text-slate-500 hover:text-kemdik-dark transition">&larr; Kembali ke Halaman Depan</button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    /*************************************************************************
+     * 3. DASHBOARD ADMIN
+     *************************************************************************/
+    function setAdminTab(tab) {
+      state.adminTab = tab;
+      saveSession();
+      render();
+    }
+
+    function renderAdminDashboard() {
+      const logo = getLogo();
+      const navItems = [
+        { id: "overview", label: "Ringkasan", icon: "fa-chart-pie" },
+        { id: "teachers", label: "Data Guru", icon: "fa-chalkboard-user" },
+        { id: "students", label: "Data Siswa", icon: "fa-user-graduate" },
+        { id: "monitoring", label: "Pantau", icon: "fa-clipboard-check" },
+        { id: "settings", label: "Kop Sekolah", icon: "fa-gear" }
+      ];
+
+      let content = "";
+      if (state.adminTab === "overview") content = renderAdminOverview();
+      else if (state.adminTab === "teachers") content = renderAdminTeachers();
+      else if (state.adminTab === "students") content = renderAdminStudents();
+      else if (state.adminTab === "monitoring") content = renderAdminMonitoring();
+      else if (state.adminTab === "settings") content = renderAdminSettings();
+
+      return `
+        <div class="min-h-screen flex flex-col lg:flex-row bg-kemdik-soft">
+          <aside class="no-print hidden lg:flex lg:flex-col lg:w-64 bg-kemdik-dark text-white shrink-0 sticky top-0 h-screen shadow-xl">
+            <div class="p-5 flex items-center gap-3 border-b border-white/10">
+              <img src="${logo}" onerror="this.src='${FALLBACK_LOGO}'" alt="Logo" class="w-11 h-11 rounded-full bg-white p-1 object-contain" />
+              <div class="min-w-0">
+                <div class="font-extrabold text-sm tracking-tight truncate">SI-WALI ADMIN</div>
+                <div class="text-[11px] text-amber-300 font-semibold truncate">${escapeHtml(state.db.schoolInfo.name)}</div>
+              </div>
+            </div>
+            <nav class="flex-1 p-3 space-y-1.5 overflow-y-auto">
+              ${navItems.map(item => `
+                <button onclick="setAdminTab('${item.id}')" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition ${state.adminTab === item.id ? 'bg-kemdik-gold text-kemdik-dark shadow-md' : 'text-blue-100 hover:bg-white/10'}">
+                  <i class="fa-solid ${item.icon} w-5 text-center"></i><span>${item.label}</span>
+                </button>
+              `).join("")}
+            </nav>
+            <div class="p-4 border-t border-white/10">
+              <button onclick="logout()" class="w-full py-2.5 rounded-xl bg-red-500/20 hover:bg-red-600 text-red-100 hover:text-white text-xs font-bold transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-right-from-bracket"></i> Keluar
+              </button>
+            </div>
+          </aside>
+
+          <div class="flex-1 flex flex-col min-w-0 pb-20 lg:pb-8">
+            <header class="no-print lg:hidden sticky top-0 z-40 bg-kemdik-dark text-white px-4 py-3 flex items-center justify-between shadow-md">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <img src="${logo}" onerror="this.src='${FALLBACK_LOGO}'" alt="Logo" class="w-9 h-9 rounded-full bg-white p-0.5 object-contain" />
+                <div class="truncate">
+                  <div class="text-sm font-extrabold truncate">SI-WALI Admin</div>
+                  <div class="text-[10px] text-amber-300 font-medium">${escapeHtml(state.db.schoolInfo.name)}</div>
+                </div>
+              </div>
+              <button onclick="logout()" class="px-3 py-1.5 rounded-lg bg-red-500/20 text-red-100 text-xs font-bold"><i class="fa-solid fa-right-from-bracket"></i></button>
+            </header>
+            <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 fade-in">${content}</main>
+          </div>
+
+          <nav class="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 px-1 py-1.5 grid grid-cols-5 gap-1 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+            ${navItems.map(item => `
+              <button onclick="setAdminTab('${item.id}')" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-bold transition ${state.adminTab === item.id ? 'text-kemdik-dark bg-amber-100' : 'text-slate-500'}">
+                <i class="fa-solid ${item.icon} text-base mb-0.5"></i><span class="truncate">${item.label.split(' ')[0]}</span>
+              </button>
+            `).join("")}
+          </nav>
+        </div>
+      `;
+    }
+
+    function renderAdminOverview() {
+      const totalTeachers = state.db.teachers.length;
+      const totalStudents = state.db.students.length;
+      const ratio = totalTeachers > 0 ? (totalStudents / totalTeachers).toFixed(1) : "0";
+      const totalLogs = state.db.logs.length;
+      const riskStudents = state.db.students.filter(s => s.profile?.earlyDetection && s.profile.earlyDetection !== "Normal");
+
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h1 class="text-2xl font-extrabold text-kemdik-dark">Ringkasan Administrasi</h1>
+              <p class="text-sm text-slate-500">Pemantauan Program Guru Wali ${escapeHtml(state.db.schoolInfo.name)} — TA ${escapeHtml(state.db.schoolInfo.academicYear)} (${escapeHtml(state.db.schoolInfo.semester)})</p>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="setAdminTab('teachers')" class="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-bold text-kemdik-dark shadow-xs">+ Tambah Guru</button>
+              <button onclick="setAdminTab('students')" class="px-4 py-2 rounded-xl bg-kemdik-dark hover:bg-kemdik-primary text-xs font-bold text-white shadow-xs">Bagi Murid Wali</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
+              <div class="flex items-center justify-between"><span class="text-xs font-semibold text-slate-500">Total Guru Wali</span><div class="w-9 h-9 rounded-xl bg-blue-100 text-kemdik-primary flex items-center justify-center"><i class="fa-solid fa-chalkboard-user"></i></div></div>
+              <div class="text-3xl font-extrabold text-kemdik-dark mt-3">${totalTeachers}</div>
+              <div class="text-[11px] text-emerald-600 font-semibold mt-1">Akun aktif siap mendampingi</div>
+            </div>
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
+              <div class="flex items-center justify-between"><span class="text-xs font-semibold text-slate-500">Total Murid</span><div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center"><i class="fa-solid fa-user-graduate"></i></div></div>
+              <div class="text-3xl font-extrabold text-kemdik-dark mt-3">${totalStudents}</div>
+              <div class="text-[11px] text-slate-500 mt-1">${state.db.students.filter(s => !s.teacherId).length} belum dapat guru wali</div>
+            </div>
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
+              <div class="flex items-center justify-between"><span class="text-xs font-semibold text-slate-500">Rasio Ideal</span><div class="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center"><i class="fa-solid fa-scale-balanced"></i></div></div>
+              <div class="text-3xl font-extrabold text-kemdik-dark mt-3">1 : ${ratio}</div>
+              <div class="text-[11px] text-slate-500 mt-1">Murid per Guru Wali</div>
+            </div>
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
+              <div class="flex items-center justify-between"><span class="text-xs font-semibold text-slate-500">Catatan Layanan</span><div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center"><i class="fa-solid fa-file-signature"></i></div></div>
+              <div class="text-3xl font-extrabold text-kemdik-dark mt-3">${totalLogs}</div>
+              <div class="text-[11px] text-amber-600 font-semibold mt-1">${riskStudents.length} murid perlu perhatian</div>
+            </div>
+          </div>
+
+          <div class="grid lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-7 bg-white rounded-2xl p-6 border border-slate-200 shadow-xs">
+              <h2 class="text-base font-extrabold text-kemdik-dark mb-1">Aktivitas Pendampingan per Guru Wali</h2>
+              <p class="text-xs text-slate-500 mb-5">Jumlah catatan pendampingan dan murid binaan yang ditangani</p>
+              <div class="space-y-4">
+                ${state.db.teachers.length > 0 ? state.db.teachers.map(t => {
+                  const mCount = state.db.students.filter(s => s.teacherId === t.id).length;
+                  const lCount = state.db.logs.filter(l => l.teacherId === t.id).length;
+                  const maxL = Math.max(1, ...state.db.teachers.map(x => state.db.logs.filter(l => l.teacherId === x.id).length));
+                  const pct = Math.round((lCount / maxL) * 100);
+                  return `
+                    <div>
+                      <div class="flex justify-between text-xs font-semibold mb-1.5">
+                        <span class="text-slate-800">${escapeHtml(t.name)} <span class="text-slate-400 font-normal">(${escapeHtml(t.subject)})</span></span>
+                        <span class="text-kemdik-primary">${lCount} catatan • ${mCount} murid</span>
+                      </div>
+                      <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full bg-gradient-to-r from-kemdik-primary to-kemdik-gold rounded-full" style="width:${Math.max(6, pct)}%"></div>
+                      </div>
+                    </div>
+                  `;
+                }).join("") : `<p class="text-xs text-slate-400">Belum ada data guru wali. Silakan tambah manual atau Import Excel di tab Data Guru.</p>`}
+              </div>
+            </div>
+
+            <div class="lg:col-span-5 bg-white rounded-2xl p-6 border border-slate-200 shadow-xs">
+              <h2 class="text-base font-extrabold text-kemdik-dark mb-1">Peringatan Deteksi Dini</h2>
+              <p class="text-xs text-slate-500 mb-4">Murid yang memerlukan perhatian khusus atau rujukan BK</p>
+              <div class="space-y-3">
+                ${riskStudents.length > 0 ? riskStudents.map(s => {
+                  const t = state.db.teachers.find(x => x.id === s.teacherId);
+                  return `
+                    <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-start justify-between gap-2">
+                      <div>
+                        <div class="text-xs font-bold text-slate-900">${escapeHtml(s.name)} <span class="text-slate-500 font-normal">(${escapeHtml(s.className)})</span></div>
+                        <div class="text-[11px] text-amber-800 mt-0.5">Guru Wali: ${t ? escapeHtml(t.name) : '-'}</div>
+                      </div>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${s.profile.earlyDetection === 'Rujuk BK' ? 'bg-red-100 text-red-700' : 'bg-amber-200 text-amber-900'}">${escapeHtml(s.profile.earlyDetection)}</span>
+                    </div>
+                  `;
+                }).join("") : `<div class="p-4 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-medium flex items-center gap-2"><i class="fa-solid fa-circle-check"></i> Semua murid dalam kondisi aman & normal.</div>`}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAdminTeachers() {
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-extrabold text-kemdik-dark">Data Guru & Akun</h1>
+              <p class="text-sm text-slate-500">Kelola data guru wali, import/export Excel (.xlsx), dan akun login</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="downloadTeacherTemplate()" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center gap-2"><i class="fa-solid fa-download"></i> Template Excel</button>
+              <label class="cursor-pointer px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white flex items-center gap-2 shadow-xs">
+                <i class="fa-solid fa-file-excel"></i> Import Excel
+                <input type="file" accept=".xlsx,.xls" class="hidden" onchange="importTeachersExcel(event)" />
+              </label>
+              <button onclick="exportTeachersExcel()" class="px-3.5 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-xs font-bold text-kemdik-primary flex items-center gap-2"><i class="fa-solid fa-file-export"></i> Export</button>
+              <button onclick="openTeacherModal()" class="px-4 py-2.5 rounded-xl bg-kemdik-dark hover:bg-kemdik-primary text-xs font-bold text-white flex items-center gap-2 shadow-xs"><i class="fa-solid fa-plus"></i> Tambah Guru</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm min-w-[650px]">
+                <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
+                  <tr>
+                    <th class="px-5 py-3.5 font-bold">Nama & NIP</th>
+                    <th class="px-4 py-3.5 font-bold">Mapel / BK</th>
+                    <th class="px-4 py-3.5 font-bold">Akun Login</th>
+                    <th class="px-4 py-3.5 font-bold text-center">Murid</th>
+                    <th class="px-4 py-3.5 font-bold">Status</th>
+                    <th class="px-5 py-3.5 font-bold text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${state.db.teachers.length > 0 ? state.db.teachers.map(t => {
+                    const count = state.db.students.filter(s => s.teacherId === t.id).length;
+                    return `
+                      <tr class="hover:bg-slate-50 transition">
+                        <td class="px-5 py-3.5"><div class="font-bold text-slate-900">${escapeHtml(t.name)}</div><div class="text-xs text-slate-500">NIP: ${escapeHtml(t.nip || '-')}</div></td>
+                        <td class="px-4 py-3.5 text-xs font-medium text-slate-700">${escapeHtml(t.subject)}</td>
+                        <td class="px-4 py-3.5 text-xs"><span class="px-2 py-0.5 rounded bg-slate-100 font-mono font-bold text-kemdik-dark">${escapeHtml(t.username)}</span> / <span class="font-mono text-slate-600">${escapeHtml(t.password)}</span></td>
+                        <td class="px-4 py-3.5 text-center"><span class="px-2.5 py-1 rounded-full bg-blue-50 text-kemdik-primary font-bold text-xs">${count}</span></td>
+                        <td class="px-4 py-3.5"><span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${t.status === 'Aktif' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}">${escapeHtml(t.status)}</span></td>
+                        <td class="px-5 py-3.5 text-right whitespace-nowrap">
+                          <button onclick="openTeacherModal('${t.id}')" class="p-2 rounded-lg text-blue-600 hover:bg-blue-50"><i class="fa-solid fa-pen-to-square"></i></button>
+                          <button onclick="deleteTeacher('${t.id}')" class="p-2 rounded-lg text-red-600 hover:bg-red-50"><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join("") : `<tr><td colspan="6" class="text-center py-8 text-xs text-slate-400">Belum ada data Guru Wali. Silakan tambah manual atau Import Excel.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openTeacherModal(id = null) {
+      const t = id ? state.db.teachers.find(x => x.id === id) : { name: "", nip: "", subject: "", username: "", password: "", status: "Aktif" };
+      openModal(id ? "Edit Data & Akun Guru Wali" : "Tambah Guru Wali Baru", `
+        <form onsubmit="saveTeacher(event, '${id || ''}')" class="space-y-4">
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div class="sm:col-span-2"><label class="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap & Gelar *</label><input id="t-name" required value="${escapeHtml(t.name)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold text-slate-700 mb-1">NIP</label><input id="t-nip" value="${escapeHtml(t.nip)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold text-slate-700 mb-1">Mata Pelajaran / BK *</label><input id="t-subject" required value="${escapeHtml(t.subject)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold text-slate-700 mb-1">Username Login *</label><input id="t-user" required value="${escapeHtml(t.username)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold text-slate-700 mb-1">Password Login *</label><input id="t-pass" required value="${escapeHtml(t.password)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div class="sm:col-span-2"><label class="block text-xs font-bold text-slate-700 mb-1">Status Akun</label><select id="t-status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"><option value="Aktif" ${t.status === 'Aktif' ? 'selected' : ''}>Aktif</option><option value="Non-Aktif" ${t.status === 'Non-Aktif' ? 'selected' : ''}>Non-Aktif</option></select></div>
+          </div>
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Batal</button>
+            <button type="submit" class="px-5 py-2 rounded-xl text-sm font-bold text-white bg-kemdik-dark hover:bg-kemdik-primary">Simpan Data Guru</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveTeacher(e, id) {
+      e.preventDefault();
+      const obj = {
+        id: id || "",
+        name: document.getElementById("t-name").value.trim(),
+        nip: document.getElementById("t-nip").value.trim(),
+        subject: document.getElementById("t-subject").value.trim(),
+        username: document.getElementById("t-user").value.trim(),
+        password: document.getElementById("t-pass").value.trim(),
+        status: document.getElementById("t-status").value
+      };
+      if (!id && state.db.teachers.some(x => x.username === obj.username)) {
+        showToast("Username sudah digunakan guru lain!", "error"); return;
+      }
+      closeModal();
+      setLoading(true, "Menyimpan data guru...");
+      callAPI("apiSaveTeacher", [obj])
+        .then(() => syncDB(() => showToast("Data guru tersimpan!", "success")))
+        .catch(err => { setLoading(false); showToast("Gagal: " + (err?.message || err), "error"); });
+    }
+
+    function deleteTeacher(id) {
+      showConfirm("Hapus Guru Wali?", "Murid yang didampingi guru ini akan dilepas penugasannya.", () => {
+        setLoading(true, "Menghapus data guru...");
+        callAPI("apiDeleteTeacher", [id])
+          .then(() => syncDB(() => showToast("Data guru dihapus.", "success")))
+          .catch(err => { setLoading(false); showToast("Gagal: " + (err?.message || err), "error"); });
+      });
+    }
+
+    function downloadTeacherTemplate() {
+      const ws = XLSX.utils.json_to_sheet([{ nama: "Nama Guru, S.Pd.", nip: "198501012010011001", mapel: "Matematika", username: "guru1", password: "123" }]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Template_Guru");
+      XLSX.writeFile(wb, "Template_Guru_Wali.xlsx");
+    }
+
+    function importTeachersExcel(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const wb = XLSX.read(ev.target.result, { type: "binary" });
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+        e.target.value = "";
+        setLoading(true, "Mengimport Excel...");
+        callAPI("apiImportTeachers", [rows])
+          .then(res => syncDB(() => showToast(`${res.count} data guru berhasil diimport!`, "success")))
+          .catch(err => { setLoading(false); showToast("Gagal import: " + (err?.message || err), "error"); });
+      };
+      reader.readAsBinaryString(file);
+    }
+
+    function exportTeachersExcel() {
+      const data = state.db.teachers.map(t => ({ nama: t.name, nip: t.nip, mapel: t.subject, username: t.username, password: t.password, status: t.status }));
+      const ws = XLSX.utils.json_to_sheet(data);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Data_Guru");
+      XLSX.writeFile(wb, "Data_Guru_Wali.xlsx");
+    }
+
+    function renderAdminStudents() {
+      const q = (state.studentSearch || "").toLowerCase();
+      const filtered = state.db.students.filter(s =>
+        (s.name || "").toLowerCase().includes(q) ||
+        (s.nisn || "").toLowerCase().includes(q) ||
+        (s.className || "").toLowerCase().includes(q)
+      );
+
+      const pageSize = state.studentPageSize || 25;
+      const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+      if (state.studentPage > totalPages) state.studentPage = totalPages;
+      if (state.studentPage < 1) state.studentPage = 1;
+
+      const start = (state.studentPage - 1) * pageSize;
+      const pageItems = filtered.slice(start, start + pageSize);
+
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-extrabold text-kemdik-dark">Data Siswa & Pembagian Wali</h1>
+              <p class="text-sm text-slate-500">Total: <strong>${filtered.length}</strong> siswa (Halaman ${state.studentPage} dari ${totalPages})</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="downloadStudentTemplate()" class="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center gap-2"><i class="fa-solid fa-download"></i> Template Excel</button>
+              <label class="cursor-pointer px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white flex items-center gap-2 shadow-xs">
+                <i class="fa-solid fa-file-excel"></i> Import Excel
+                <input type="file" accept=".xlsx,.xls" class="hidden" onchange="importStudentsExcel(event)" />
+              </label>
+              <button onclick="exportStudentsExcel()" class="px-3.5 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-xs font-bold text-kemdik-primary flex items-center gap-2"><i class="fa-solid fa-file-export"></i> Export</button>
+              <button onclick="autoDistributeStudents()" class="px-3.5 py-2.5 rounded-xl bg-kemdik-gold hover:bg-amber-400 text-xs font-bold text-kemdik-dark flex items-center gap-2 shadow-xs"><i class="fa-solid fa-wand-magic-sparkles"></i> Bagi Rata</button>
+              <button onclick="openStudentModal()" class="px-4 py-2.5 rounded-xl bg-kemdik-dark hover:bg-kemdik-primary text-xs font-bold text-white flex items-center gap-2 shadow-xs"><i class="fa-solid fa-plus"></i> Tambah</button>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <input type="text" value="${escapeHtml(state.studentSearch || '')}" oninput="state.studentSearch=this.value; state.studentPage=1; render();" placeholder="Cari nama, NISN, atau kelas..." class="w-full sm:w-80 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-kemdik-primary" />
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm min-w-[650px]">
+                <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
+                  <tr>
+                    <th class="px-5 py-3.5 font-bold">NISN & Nama Murid</th>
+                    <th class="px-4 py-3.5 font-bold">Kelas / L-P</th>
+                    <th class="px-4 py-3.5 font-bold">Guru Wali Dampingan</th>
+                    <th class="px-4 py-3.5 font-bold">Deteksi Dini</th>
+                    <th class="px-5 py-3.5 font-bold text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${pageItems.length > 0 ? pageItems.map(s => {
+                    const det = s.profile?.earlyDetection || "Normal";
+                    return `
+                      <tr class="hover:bg-slate-50 transition">
+                        <td class="px-5 py-3.5"><div class="font-bold text-slate-900">${escapeHtml(s.name)}</div><div class="text-xs text-slate-500">NISN: ${escapeHtml(s.nisn)}</div></td>
+                        <td class="px-4 py-3.5 text-xs font-semibold text-slate-700">${escapeHtml(s.className)} • ${escapeHtml(s.gender)}</td>
+                        <td class="px-4 py-3.5">
+                          <select onchange="assignStudentTeacher('${escapeHtml(s.id)}', this.value)" class="text-xs font-semibold rounded-xl border border-slate-200 bg-white px-2.5 py-1.5">
+                            <option value="">— Belum Ditugaskan —</option>
+                            ${state.db.teachers.map(t => `<option value="${escapeHtml(t.id)}" ${String(s.teacherId).trim() === String(t.id).trim() ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join("")}
+                          </select>
+                        </td>
+                        <td class="px-4 py-3.5"><span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${det === 'Normal' ? 'bg-emerald-100 text-emerald-700' : det === 'Rujuk BK' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}">${escapeHtml(det)}</span></td>
+                        <td class="px-5 py-3.5 text-right whitespace-nowrap">
+                          <button onclick="openStudentModal('${escapeHtml(s.id)}')" class="p-2 rounded-lg text-blue-600 hover:bg-blue-50"><i class="fa-solid fa-pen-to-square"></i></button>
+                          <button onclick="deleteStudent('${escapeHtml(s.id)}')" class="p-2 rounded-lg text-red-600 hover:bg-red-50"><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join("") : `<tr><td colspan="5" class="text-center py-8 text-xs text-slate-400">Tidak ada data siswa yang cocok.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+            <div class="flex items-center justify-between px-5 py-3 bg-slate-50 border-t border-slate-200 text-xs">
+              <span class="text-slate-600">Menampilkan ${filtered.length > 0 ? start + 1 : 0}–${Math.min(start + pageSize, filtered.length)} dari ${filtered.length} siswa</span>
+              <div class="flex gap-2">
+                <button ${state.studentPage <= 1 ? 'disabled' : ''} onclick="state.studentPage--; render();" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold disabled:opacity-40">Sebelumnya</button>
+                <button ${state.studentPage >= totalPages ? 'disabled' : ''} onclick="state.studentPage++; render();" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-semibold disabled:opacity-40">Berikutnya</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function assignStudentTeacher(studentId, teacherId) {
+      setLoading(true, "Menyimpan penugasan...");
+      callAPI("apiAssignStudentTeacher", [studentId, teacherId])
+        .then(res => {
+          if (res && res.success) {
+            const st = state.db.students.find(x => String(x.id).trim() === String(studentId).trim());
+            if (st) st.teacherId = teacherId;
+            saveCache(state.db);
+            setLoading(false);
+            showToast("Penugasan Guru Wali berhasil disimpan!", "success");
+            render();
+          } else {
+            setLoading(false);
+            showToast(res?.message || "Gagal menyimpan penugasan.", "error");
+          }
+        })
+        .catch(err => {
+          setLoading(false);
+          showToast("Gagal menyimpan: " + (err?.message || err), "error");
+        });
+    }
+
+    function autoDistributeStudents() {
+      showConfirm("Bagi Rata Otomatis?", "Semua siswa akan dibagi merata ke seluruh Guru Wali aktif.", () => {
+        setLoading(true, "Membagi rata siswa...");
+        callAPI("apiAutoDistribute")
+          .then(res => {
+            if (res && res.success) {
+              syncDB(() => showToast(`Berhasil membagi ${res.count} siswa ke Guru Wali!`, "success"));
+            } else {
+              setLoading(false);
+              showToast(res?.message || "Gagal membagi rata siswa.", "error");
+            }
+          })
+          .catch(err => {
+            setLoading(false);
+            showToast("Gagal membagi rata: " + (err?.message || err), "error");
+          });
+      });
+    }
+
+    function openStudentModal(id = null) {
+      const s = id ? state.db.students.find(x => x.id === id) : { nisn: "", name: "", className: "", gender: "L", teacherId: "" };
+      openModal(id ? "Edit Data Siswa" : "Tambah Siswa Baru", `
+        <form onsubmit="saveStudent(event, '${id || ''}')" class="space-y-4">
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div><label class="block text-xs font-bold text-slate-700 mb-1">NISN *</label><input id="s-nisn" required value="${escapeHtml(s.nisn)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold text-slate-700 mb-1">Kelas *</label><input id="s-class" required value="${escapeHtml(s.className)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div class="sm:col-span-2"><label class="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap Murid *</label><input id="s-name" required value="${escapeHtml(s.name)}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold text-slate-700 mb-1">Jenis Kelamin</label><select id="s-gender" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"><option value="L" ${s.gender === 'L' ? 'selected' : ''}>Laki-laki (L)</option><option value="P" ${s.gender === 'P' ? 'selected' : ''}>Perempuan (P)</option></select></div>
+            <div><label class="block text-xs font-bold text-slate-700 mb-1">Tetapkan Guru Wali</label><select id="s-teacher" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"><option value="">— Belum Ditugaskan —</option>${state.db.teachers.map(t => `<option value="${escapeHtml(t.id)}" ${s.teacherId === t.id ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join("")}</select></div>
+          </div>
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100">Batal</button>
+            <button type="submit" class="px-5 py-2 rounded-xl text-sm font-bold text-white bg-kemdik-dark hover:bg-kemdik-primary">Simpan Siswa</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveStudent(e, id) {
+      e.preventDefault();
+      const existing = id ? state.db.students.find(x => x.id === id) : null;
+      const obj = {
+        id: id || "",
+        nisn: document.getElementById("s-nisn").value.trim(),
+        name: document.getElementById("s-name").value.trim(),
+        className: document.getElementById("s-class").value.trim(),
+        gender: document.getElementById("s-gender").value,
+        teacherId: document.getElementById("s-teacher").value,
+        profile: existing ? existing.profile : { literacy: "-", numeracy: "-", talents: "-", specialNeeds: "Tidak Ada", earlyDetection: "Normal", notes: "" }
+      };
+      closeModal();
+      setLoading(true, "Menyimpan data siswa...");
+      callAPI("apiSaveStudent", [obj])
+        .then(() => syncDB(() => showToast("Data siswa tersimpan!", "success")))
+        .catch(err => { setLoading(false); showToast("Gagal: " + (err?.message || err), "error"); });
+    }
+
+    function deleteStudent(id) {
+      showConfirm("Hapus Siswa?", "Data siswa ini akan dihapus permanen.", () => {
+        setLoading(true, "Menghapus siswa...");
+        callAPI("apiDeleteStudent", [id])
+          .then(() => syncDB(() => showToast("Siswa dihapus.", "success")))
+          .catch(err => { setLoading(false); showToast("Gagal: " + (err?.message || err), "error"); });
+      });
+    }
+
+    function downloadStudentTemplate() {
+      const ws = XLSX.utils.json_to_sheet([{ nisn: "0091122334", nama: "Nama Siswa", kelas: "X-A", jk: "L" }]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Template_Siswa");
+      XLSX.writeFile(wb, "Template_Siswa.xlsx");
+    }
+
+    function importStudentsExcel(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const wb = XLSX.read(ev.target.result, { type: "binary" });
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+        e.target.value = "";
+        setLoading(true, "Mengimport Excel...");
+        callAPI("apiImportStudents", [rows])
+          .then(res => syncDB(() => showToast(`${res.count} data siswa berhasil diimport!`, "success")))
+          .catch(err => { setLoading(false); showToast("Gagal import: " + (err?.message || err), "error"); });
+      };
+      reader.readAsBinaryString(file);
+    }
+
+    function exportStudentsExcel() {
+      const data = state.db.students.map(s => ({ nisn: s.nisn, nama: s.name, kelas: s.className, jk: s.gender, status: s.profile?.earlyDetection || "Normal" }));
+      const ws = XLSX.utils.json_to_sheet(data);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Data_Siswa");
+      XLSX.writeFile(wb, "Data_Siswa.xlsx");
+    }
+
+    function renderAdminMonitoring() {
+      let logs = [...state.db.logs].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      if (state.filterTeacher !== "all") logs = logs.filter(l => l.teacherId === state.filterTeacher);
+      if (state.filterRisk === "risk") logs = logs.filter(l => l.riskFlag && l.riskFlag !== "Tidak Ada");
+
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-extrabold text-kemdik-dark">Pantau Kegiatan Guru Wali</h1>
+              <p class="text-sm text-slate-500">Monitoring konsistensi mingguan dan deteksi dini seluruh guru</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <select onchange="state.filterTeacher=this.value; render();" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
+                <option value="all">Semua Guru Wali</option>
+                ${state.db.teachers.map(t => `<option value="${escapeHtml(t.id)}" ${state.filterTeacher === t.id ? 'selected' : ''}>${escapeHtml(t.name)}</option>`).join("")}
+              </select>
+              <select onchange="state.filterRisk=this.value; render();" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
+                <option value="all" ${state.filterRisk === 'all' ? 'selected' : ''}>Semua Status</option>
+                <option value="risk" ${state.filterRisk === 'risk' ? 'selected' : ''}>Hanya Risiko / Deteksi Dini</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid gap-4">
+            ${logs.length > 0 ? logs.map(l => {
+              const t = state.db.teachers.find(x => x.id === l.teacherId);
+              const students = (l.studentIds || []).map(sid => state.db.students.find(x => x.id === sid)?.name || "Murid").join(", ");
+              const hasRisk = l.riskFlag && l.riskFlag !== "Tidak Ada";
+              return `
+                <div class="bg-white rounded-2xl p-5 border ${hasRisk ? 'border-amber-300 bg-amber-50/30' : 'border-slate-200'} shadow-xs">
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                    <div class="flex items-center gap-3">
+                      <div class="w-10 h-10 rounded-xl bg-kemdik-dark text-kemdik-gold flex items-center justify-center font-bold shrink-0"><i class="fa-solid fa-user-tie"></i></div>
+                      <div>
+                        <div class="text-sm font-extrabold text-slate-900">${t ? escapeHtml(t.name) : 'Guru Dihapus'}</div>
+                        <div class="text-xs text-slate-500">${formatDateID(l.date)} • ${escapeHtml(l.time || '-')} • ${escapeHtml(l.place || '-')} (${escapeHtml(l.mode)})</div>
+                      </div>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                      <span class="px-2.5 py-1 rounded-full bg-blue-100 text-kemdik-primary text-[11px] font-bold">${escapeHtml(l.focus)}</span>
+                      ${hasRisk ? `<span class="px-2.5 py-1 rounded-full bg-red-100 text-red-700 text-[11px] font-bold">${escapeHtml(l.riskFlag)}</span>` : ''}
+                    </div>
+                  </div>
+                  <div class="grid sm:grid-cols-2 gap-3 pt-3 text-xs text-slate-700">
+                    <div><strong>Murid Peserta:</strong> ${escapeHtml(students || '-')}</div>
+                    <div><strong>Dukungan:</strong> ${escapeHtml(l.supportNeeded || 'Tidak Ada')}</div>
+                    <div class="sm:col-span-2"><strong>Hal Positif:</strong> ${escapeHtml(l.goodThings || '-')}</div>
+                    <div class="sm:col-span-2"><strong>Tantangan:</strong> ${escapeHtml(l.challenges || '-')}</div>
+                  </div>
+                </div>
+              `;
+            }).join("") : `<div class="bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200">Belum ada catatan kegiatan.</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAdminSettings() {
+      const s = state.db.schoolInfo || {};
+      return `
+        <div class="max-w-2xl mx-auto space-y-6">
+          <div>
+            <h1 class="text-2xl font-extrabold text-kemdik-dark">Pengaturan Kop Sekolah</h1>
+            <p class="text-sm text-slate-500">Digunakan otomatis pada Kop Surat & tanda tangan laporan cetak Guru Wali</p>
+          </div>
+          <form onsubmit="saveSchoolSettings(event)" class="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Provinsi & Dinas Pendidikan</label>
+              <input id="set-prov" value="${escapeHtml(s.province || '')}" placeholder="Pemerintah Provinsi Kalimantan Tengah • Dinas Pendidikan" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Nama Sekolah *</label>
+              <input id="set-name" required value="${escapeHtml(s.name || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Alamat Jalan Lengkap</label>
+              <textarea id="set-addr" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">${escapeHtml(s.address || '')}</textarea>
+            </div>
+            <div class="grid sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+              <div><label class="block text-xs font-bold text-slate-700 mb-1">Nama Kepala Sekolah</label><input id="set-hm" value="${escapeHtml(s.headmaster || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+              <div><label class="block text-xs font-bold text-slate-700 mb-1">NIP Kepala Sekolah</label><input id="set-hmnip" value="${escapeHtml(s.headmasterNip || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+              <div><label class="block text-xs font-bold text-slate-700 mb-1">Tahun Ajaran</label><input id="set-year" value="${escapeHtml(s.academicYear || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+              <div><label class="block text-xs font-bold text-slate-700 mb-1">Semester</label><select id="set-sem" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"><option value="Ganjil" ${s.semester === 'Ganjil' ? 'selected' : ''}>Ganjil</option><option value="Genap" ${s.semester === 'Genap' ? 'selected' : ''}>Genap</option></select></div>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">URL Logo Sekolah</label>
+              <input id="set-logo" type="url" value="${escapeHtml(s.logoUrl || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <button type="submit" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-kemdik-dark hover:bg-kemdik-primary text-white font-bold text-sm shadow-sm transition">
+              <i class="fa-solid fa-floppy-disk mr-1"></i> Simpan Pengaturan Kop
+            </button>
+          </form>
+        </div>
+      `;
+    }
+
+    function saveSchoolSettings(e) {
+      e.preventDefault();
+      const info = {
+        province: document.getElementById("set-prov").value.trim(),
+        name: document.getElementById("set-name").value.trim(),
+        address: document.getElementById("set-addr").value.trim(),
+        headmaster: document.getElementById("set-hm").value.trim(),
+        headmasterNip: document.getElementById("set-hmnip").value.trim(),
+        academicYear: document.getElementById("set-year").value.trim(),
+        semester: document.getElementById("set-sem").value,
+        logoUrl: document.getElementById("set-logo").value.trim()
+      };
+      setLoading(true, "Menyimpan pengaturan kop...");
+      callAPI("apiSaveSchoolInfo", [info])
+        .then(() => syncDB(() => showToast("Pengaturan Kop Sekolah tersimpan!", "success")))
+        .catch(err => { setLoading(false); showToast("Gagal: " + (err?.message || err), "error"); });
+    }
+
+    /*************************************************************************
+     * 4. DASHBOARD GURU WALI
+     *************************************************************************/
+    function setGuruTab(tab) {
+      state.guruTab = tab;
+      saveSession();
+      render();
+    }
+    function myStudents() { return state.db.students.filter(s => String(s.teacherId).trim() === String(state.currentUser.id).trim()); }
+    function myLogs() { return state.db.logs.filter(l => String(l.teacherId).trim() === String(state.currentUser.id).trim()).sort((a, b) => (b.date || "").localeCompare(a.date || "")); }
+
+    function renderGuruDashboard() {
+      const logo = getLogo();
+      const navItems = [
+        { id: "overview", label: "Ringkasan", icon: "fa-house" },
+        { id: "profiles", label: "Profil Murid", icon: "fa-id-card" },
+        { id: "logs", label: "Catatan", icon: "fa-book" },
+        { id: "report", label: "Cetak Laporan", icon: "fa-print" }
+      ];
+
+      let content = "";
+      if (state.guruTab === "overview") content = renderGuruOverview();
+      else if (state.guruTab === "profiles") content = renderGuruProfiles();
+      else if (state.guruTab === "logs") content = renderGuruLogs();
+      else if (state.guruTab === "report") content = renderGuruReport();
+
+      return `
+        <div class="min-h-screen flex flex-col lg:flex-row bg-kemdik-soft">
+          <aside class="no-print hidden lg:flex lg:flex-col lg:w-64 bg-kemdik-dark text-white shrink-0 sticky top-0 h-screen shadow-xl">
+            <div class="p-5 flex items-center gap-3 border-b border-white/10">
+              <img src="${logo}" onerror="this.src='${FALLBACK_LOGO}'" alt="Logo" class="w-11 h-11 rounded-full bg-white p-1 object-contain" />
+              <div class="min-w-0">
+                <div class="font-extrabold text-sm tracking-tight truncate">GURU WALI</div>
+                <div class="text-[11px] text-amber-300 font-semibold truncate">${escapeHtml(state.db.schoolInfo.name)}</div>
+              </div>
+            </div>
+            <nav class="flex-1 p-3 space-y-1.5 overflow-y-auto">
+              ${navItems.map(item => `
+                <button onclick="setGuruTab('${item.id}')" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition ${state.guruTab === item.id ? 'bg-kemdik-gold text-kemdik-dark shadow-md' : 'text-blue-100 hover:bg-white/10'}">
+                  <i class="fa-solid ${item.icon} w-5 text-center"></i><span>${item.label}</span>
+                </button>
+              `).join("")}
+            </nav>
+            <div class="p-4 border-t border-white/10">
+              <div class="flex items-center gap-2.5 mb-3 px-2">
+                <div class="w-9 h-9 rounded-full bg-kemdik-gold text-kemdik-dark flex items-center justify-center font-extrabold shrink-0">${escapeHtml((state.currentUser.name || "G")[0])}</div>
+                <div class="min-w-0">
+                  <div class="text-xs font-bold truncate">${escapeHtml(state.currentUser.name)}</div>
+                  <div class="text-[10px] text-blue-200 truncate">${escapeHtml(state.currentUser.subject || 'Guru Wali')}</div>
+                </div>
+              </div>
+              <button onclick="logout()" class="w-full py-2.5 rounded-xl bg-red-500/20 hover:bg-red-600 text-red-100 hover:text-white text-xs font-bold transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-right-from-bracket"></i> Keluar
+              </button>
+            </div>
+          </aside>
+
+          <div class="flex-1 flex flex-col min-w-0 pb-20 lg:pb-8">
+            <header class="no-print lg:hidden sticky top-0 z-40 bg-kemdik-dark text-white px-4 py-3 flex items-center justify-between shadow-md">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <img src="${logo}" onerror="this.src='${FALLBACK_LOGO}'" alt="Logo" class="w-9 h-9 rounded-full bg-white p-0.5 object-contain" />
+                <div class="truncate">
+                  <div class="text-sm font-extrabold truncate">${escapeHtml(state.currentUser.name)}</div>
+                  <div class="text-[10px] text-amber-300 font-medium">Guru Wali • ${escapeHtml(state.db.schoolInfo.name)}</div>
+                </div>
+              </div>
+              <button onclick="logout()" class="px-3 py-1.5 rounded-lg bg-red-500/20 text-red-100 text-xs font-bold"><i class="fa-solid fa-right-from-bracket"></i></button>
+            </header>
+            <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 fade-in print-area">${content}</main>
+          </div>
+
+          <nav class="no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 px-2 py-1.5 grid grid-cols-4 gap-1 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+            ${navItems.map(item => `
+              <button onclick="setGuruTab('${item.id}')" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-bold transition ${state.guruTab === item.id ? 'text-kemdik-dark bg-amber-100' : 'text-slate-500'}">
+                <i class="fa-solid ${item.icon} text-base mb-0.5"></i><span class="truncate">${item.label.split(' ')[0]}</span>
+              </button>
+            `).join("")}
+          </nav>
+        </div>
+      `;
+    }
+
+    function renderGuruOverview() {
+      const students = myStudents();
+      const logs = myLogs();
+      const risks = students.filter(s => s.profile?.earlyDetection && s.profile.earlyDetection !== "Normal");
+      return `
+        <div class="space-y-6">
+          <div class="bg-gradient-to-r from-kemdik-dark to-kemdik-primary text-white rounded-3xl p-6 sm:p-8 shadow-lg">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-amber-300 mb-1">Selamat Bertugas, Guru Wali</div>
+                <h1 class="text-2xl sm:text-3xl font-extrabold">${escapeHtml(state.currentUser.name)}</h1>
+                <p class="text-sm text-blue-100 mt-1">${escapeHtml(state.currentUser.subject)} • NIP. ${escapeHtml(state.currentUser.nip || '-')}</p>
+              </div>
+              <button onclick="setGuruTab('logs'); openLogModal();" class="px-5 py-3 rounded-xl bg-kemdik-gold hover:bg-amber-400 text-kemdik-dark font-bold text-sm shadow-lg flex items-center justify-center gap-2 shrink-0">
+                <i class="fa-solid fa-plus"></i> Catat Pendampingan
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs"><div class="text-xs font-semibold text-slate-500">Murid Dampingan</div><div class="text-3xl font-extrabold text-kemdik-dark mt-2">${students.length}</div></div>
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs"><div class="text-xs font-semibold text-slate-500">Catatan Dibuat</div><div class="text-3xl font-extrabold text-kemdik-primary mt-2">${logs.length}</div></div>
+            <div class="col-span-2 sm:col-span-1 bg-white rounded-2xl p-5 border border-slate-200 shadow-xs"><div class="text-xs font-semibold text-slate-500">Perlu Perhatian</div><div class="text-3xl font-extrabold ${risks.length > 0 ? 'text-amber-600' : 'text-emerald-600'} mt-2">${risks.length}</div></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderGuruProfiles() {
+      const students = myStudents();
+      return `
+        <div class="space-y-6">
+          <div><h1 class="text-2xl font-extrabold text-kemdik-dark">Profil Murid Dampingan</h1><p class="text-sm text-slate-500">Administrasi 1: Biodata, asesmen literasi/numerasi, minat & bakat, serta deteksi dini</p></div>
+          <div class="grid md:grid-cols-2 gap-4">
+            ${students.length > 0 ? students.map(s => {
+              const p = s.profile || {};
+              const det = p.earlyDetection || "Normal";
+              return `
+                <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between gap-4">
+                  <div>
+                    <div class="flex items-start justify-between gap-2">
+                      <div><h3 class="text-base font-extrabold text-slate-900">${escapeHtml(s.name)}</h3><p class="text-xs text-slate-500">NISN: ${escapeHtml(s.nisn)} • Kelas ${escapeHtml(s.className)} • ${s.gender === 'L' ? 'Laki-laki' : 'Perempuan'}</p></div>
+                      <span class="px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${det === 'Normal' ? 'bg-emerald-100 text-emerald-700' : det === 'Rujuk BK' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}">${escapeHtml(det)}</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 mt-4 text-xs">
+                      <div class="p-2.5 rounded-xl bg-slate-50"><span class="text-slate-400 block text-[10px]">Literasi</span><strong>${escapeHtml(p.literacy || '-')}</strong></div>
+                      <div class="p-2.5 rounded-xl bg-slate-50"><span class="text-slate-400 block text-[10px]">Numerasi</span><strong>${escapeHtml(p.numeracy || '-')}</strong></div>
+                      <div class="col-span-2 p-2.5 rounded-xl bg-slate-50"><span class="text-slate-400 block text-[10px]">Minat & Bakat</span><strong>${escapeHtml(p.talents || '-')}</strong></div>
+                      <div class="col-span-2 p-2.5 rounded-xl bg-slate-50"><span class="text-slate-400 block text-[10px]">Catatan</span><span>${escapeHtml(p.notes || '-')}</span></div>
+                    </div>
+                  </div>
+                  <button onclick="openProfileModal('${escapeHtml(s.id)}')" class="w-full py-2.5 rounded-xl bg-kemdik-dark hover:bg-kemdik-primary text-white text-xs font-bold"><i class="fa-solid fa-pen-to-square mr-1"></i> Perbarui Profil</button>
+                </div>
+              `;
+            }).join("") : `<div class="col-span-2 bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200">Belum ada murid dampingan yang ditugaskan oleh Admin.</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function openProfileModal(studentId) {
+      const s = state.db.students.find(x => x.id === studentId);
+      if (!s) return;
+      const p = s.profile || {};
+      openModal(`Update Profil: ${s.name}`, `
+        <form onsubmit="saveProfile(event, '${s.id}')" class="space-y-4">
+          <div class="grid sm:grid-cols-2 gap-4">
+            <div><label class="block text-xs font-bold text-slate-700 mb-1">Asesmen Literasi</label><input id="p-lit" value="${escapeHtml(p.literacy || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold text-slate-700 mb-1">Asesmen Numerasi</label><input id="p-num" value="${escapeHtml(p.numeracy || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div class="sm:col-span-2"><label class="block text-xs font-bold text-slate-700 mb-1">Minat & Bakat</label><input id="p-tal" value="${escapeHtml(p.talents || '')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold text-slate-700 mb-1">Kebutuhan Khusus</label><input id="p-sn" value="${escapeHtml(p.specialNeeds || 'Tidak Ada')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold text-slate-700 mb-1">Deteksi Dini</label><select id="p-ed" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"><option value="Normal" ${p.earlyDetection === 'Normal' ? 'selected' : ''}>Normal</option><option value="Perlu Perhatian" ${p.earlyDetection === 'Perlu Perhatian' ? 'selected' : ''}>Perlu Perhatian</option><option value="Rujuk BK" ${p.earlyDetection === 'Rujuk BK' ? 'selected' : ''}>Rujuk BK</option></select></div>
+            <div class="sm:col-span-2"><label class="block text-xs font-bold text-slate-700 mb-1">Catatan</label><textarea id="p-notes" rows="3" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">${escapeHtml(p.notes || '')}</textarea></div>
+          </div>
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm text-slate-600">Batal</button>
+            <button type="submit" class="px-5 py-2 rounded-xl text-sm font-bold text-white bg-kemdik-dark">Simpan Profil</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveProfile(e, studentId) {
+      e.preventDefault();
+      const s = state.db.students.find(x => x.id === studentId);
+      if (!s) return;
+      s.profile = {
+        literacy: document.getElementById("p-lit").value.trim(),
+        numeracy: document.getElementById("p-num").value.trim(),
+        talents: document.getElementById("p-tal").value.trim(),
+        specialNeeds: document.getElementById("p-sn").value.trim(),
+        earlyDetection: document.getElementById("p-ed").value,
+        notes: document.getElementById("p-notes").value.trim()
+      };
+      closeModal();
+      setLoading(true, "Menyimpan profil murid...");
+      callAPI("apiSaveStudent", [s])
+        .then(() => syncDB(() => showToast("Profil murid diperbarui!", "success")))
+        .catch(err => { setLoading(false); showToast("Gagal: " + (err?.message || err), "error"); });
+    }
+
+    function renderGuruLogs() {
+      const logs = myLogs();
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div><h1 class="text-2xl font-extrabold text-kemdik-dark">Catatan Pendampingan Mingguan</h1><p class="text-sm text-slate-500">Administrasi 2: Dokumentasi layanan berkelompok maupun individual</p></div>
+            <button onclick="openLogModal()" class="px-4 py-2.5 rounded-xl bg-kemdik-dark hover:bg-kemdik-primary text-xs font-bold text-white flex items-center justify-center gap-2"><i class="fa-solid fa-plus"></i> Tambah Catatan</button>
+          </div>
+          <div class="space-y-4">
+            ${logs.length > 0 ? logs.map(l => {
+              const studentNames = (l.studentIds || []).map(sid => state.db.students.find(x => x.id === sid)?.name || "Murid").join(", ");
+              const hasRisk = l.riskFlag && l.riskFlag !== "Tidak Ada";
+              return `
+                <div class="bg-white rounded-2xl p-5 border ${hasRisk ? 'border-amber-300' : 'border-slate-200'} shadow-xs">
+                  <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2 pb-3 border-b border-slate-100">
+                    <div>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-2.5 py-0.5 rounded-full bg-blue-100 text-kemdik-primary text-[11px] font-bold">${escapeHtml(l.focus)}</span>
+                        <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">${escapeHtml(l.mode)}</span>
+                        ${hasRisk ? `<span class="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-bold">${escapeHtml(l.riskFlag)}</span>` : ''}
+                      </div>
+                      <div class="text-xs text-slate-500 mt-1.5">${formatDateID(l.date)} • ${escapeHtml(l.time)} • ${escapeHtml(l.place)}</div>
+                    </div>
+                    <div class="flex gap-1">
+                      <button onclick="openLogModal('${escapeHtml(l.id)}')" class="p-2 rounded-lg text-blue-600 hover:bg-blue-50"><i class="fa-solid fa-pen-to-square"></i></button>
+                      <button onclick="deleteLog('${escapeHtml(l.id)}')" class="p-2 rounded-lg text-red-600 hover:bg-red-50"><i class="fa-solid fa-trash"></i></button>
+                    </div>
+                  </div>
+                  <div class="grid sm:grid-cols-2 gap-2.5 pt-3 text-xs text-slate-700">
+                    <div><strong>Murid:</strong> ${escapeHtml(studentNames || '-')}</div>
+                    <div><strong>Dukungan:</strong> ${escapeHtml(l.supportNeeded || '-')}</div>
+                    <div class="sm:col-span-2"><strong>Positif:</strong> ${escapeHtml(l.goodThings || '-')}</div>
+                    <div class="sm:col-span-2"><strong>Tantangan:</strong> ${escapeHtml(l.challenges || '-')}</div>
+                  </div>
+                </div>
+              `;
+            }).join("") : `<div class="bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200">Belum ada catatan pendampingan.</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function openLogModal(id = null) {
+      const students = myStudents();
+      const today = new Date().toISOString().split("T")[0];
+      const l = id ? state.db.logs.find(x => x.id === id) : { date: today, time: "09:00", place: "Lingkungan Sekolah", mode: "Berkelompok", studentIds: [], focus: "Pendampingan Akademik Murid", goodThings: "", challenges: "", supportNeeded: "Tidak Ada", hopes: "", riskFlag: "Tidak Ada", riskDetail: "" };
+      const riskOptions = ["Tidak Ada", "Perundungan", "Perundungan Siber", "Kekerasan Fisik", "Intoleransi", "Kecanduan Gawai", "Isolasi Sosial", "Kesulitan Belajar", "Masalah Psikologis", "Risiko Putus Sekolah"];
+
+      openModal(id ? "Edit Catatan Pendampingan" : "Tambah Catatan Pendampingan", `
+        <form onsubmit="saveLog(event, '${id || ''}')" class="space-y-4">
+          <div class="grid sm:grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold mb-1">Tanggal *</label><input id="l-date" type="date" required value="${escapeHtml(l.date)}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold mb-1">Waktu *</label><input id="l-time" type="time" required value="${escapeHtml(l.time)}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold mb-1">Tempat *</label><input id="l-place" required value="${escapeHtml(l.place)}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
+            <div><label class="block text-xs font-bold mb-1">Bentuk</label><select id="l-mode" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"><option value="Berkelompok" ${l.mode === 'Berkelompok' ? 'selected' : ''}>Berkelompok</option><option value="Individual" ${l.mode === 'Individual' ? 'selected' : ''}>Individual</option><option value="Daring / Telepon" ${l.mode === 'Daring / Telepon' ? 'selected' : ''}>Daring / Telepon</option></select></div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">Pilih Murid Peserta</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-32 overflow-y-auto p-3 rounded-xl border border-slate-200 bg-slate-50">
+              ${students.map(s => `<label class="flex items-center gap-2 text-xs"><input type="checkbox" name="l-students" value="${escapeHtml(s.id)}" ${(l.studentIds || []).includes(s.id) ? 'checked' : ''} /><span>${escapeHtml(s.name)} (${escapeHtml(s.className)})</span></label>`).join("") || `<span class="text-xs text-slate-400">Belum ada murid dampingan.</span>`}
+            </div>
+          </div>
+          <div class="grid sm:grid-cols-2 gap-3">
+            <div><label class="block text-xs font-bold mb-1">Fokus</label><select id="l-focus" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"><option value="Pendampingan Akademik Murid" ${l.focus === 'Pendampingan Akademik Murid' ? 'selected' : ''}>Pendampingan Akademik</option><option value="Pengembangan Kompetensi, Keterampilan & Karakter" ${l.focus === 'Pengembangan Kompetensi, Keterampilan & Karakter' ? 'selected' : ''}>Kompetensi & Karakter</option><option value="Penguatan Budaya Sekolah Aman & Nyaman" ${l.focus === 'Penguatan Budaya Sekolah Aman & Nyaman' ? 'selected' : ''}>Budaya Sekolah Aman & Nyaman</option></select></div>
+            <div><label class="block text-xs font-bold mb-1">Dukungan</label><select id="l-support" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"><option value="Tidak Ada" ${l.supportNeeded === 'Tidak Ada' ? 'selected' : ''}>Tidak Ada</option><option value="Wali Kelas" ${l.supportNeeded === 'Wali Kelas' ? 'selected' : ''}>Wali Kelas</option><option value="Guru BK" ${l.supportNeeded === 'Guru BK' ? 'selected' : ''}>Guru BK</option><option value="Orang Tua" ${l.supportNeeded === 'Orang Tua' ? 'selected' : ''}>Orang Tua</option><option value="Guru Mapel" ${l.supportNeeded === 'Guru Mapel' ? 'selected' : ''}>Guru Mapel</option></select></div>
+          </div>
+          <div><label class="block text-xs font-bold mb-1">Hal Menyenangkan / Positif</label><textarea id="l-good" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">${escapeHtml(l.goodThings || '')}</textarea></div>
+          <div><label class="block text-xs font-bold mb-1">Tantangan / Kendala</label><textarea id="l-chal" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">${escapeHtml(l.challenges || '')}</textarea></div>
+          <div><label class="block text-xs font-bold mb-1">Harapan Murid</label><input id="l-hopes" value="${escapeHtml(l.hopes || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" /></div>
+          <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+            <label class="block text-xs font-bold text-amber-900">Indikator Deteksi Dini Risiko</label>
+            <select id="l-risk" class="w-full px-3 py-2 rounded-xl border border-amber-200 text-sm bg-white">${riskOptions.map(opt => `<option value="${opt}" ${l.riskFlag === opt ? 'selected' : ''}>${opt}</option>`).join("")}</select>
+            <input id="l-risk-detail" value="${escapeHtml(l.riskDetail || '')}" placeholder="Keterangan singkat..." class="w-full px-3 py-2 rounded-xl border border-amber-200 text-sm bg-white" />
+          </div>
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl text-sm text-slate-600">Batal</button>
+            <button type="submit" class="px-5 py-2 rounded-xl text-sm font-bold text-white bg-kemdik-dark">Simpan Catatan</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function saveLog(e, id) {
+      e.preventDefault();
+      const studentIds = Array.from(document.querySelectorAll('input[name="l-students"]:checked')).map(cb => cb.value);
+      const data = {
+        id: id || "",
+        teacherId: state.currentUser.id,
+        date: document.getElementById("l-date").value,
+        time: document.getElementById("l-time").value,
+        place: document.getElementById("l-place").value.trim(),
+        mode: document.getElementById("l-mode").value,
+        studentIds,
+        focus: document.getElementById("l-focus").value,
+        supportNeeded: document.getElementById("l-support").value,
+        goodThings: document.getElementById("l-good").value.trim(),
+        challenges: document.getElementById("l-chal").value.trim(),
+        hopes: document.getElementById("l-hopes").value.trim(),
+        riskFlag: document.getElementById("l-risk").value,
+        riskDetail: document.getElementById("l-risk-detail").value.trim()
+      };
+      closeModal();
+      setLoading(true, "Menyimpan catatan...");
+      callAPI("apiSaveLog", [data])
+        .then(() => syncDB(() => showToast("Catatan pendampingan tersimpan!", "success")))
+        .catch(err => { setLoading(false); showToast("Gagal: " + (err?.message || err), "error"); });
+    }
+
+    function deleteLog(id) {
+      showConfirm("Hapus Catatan?", "Catatan pendampingan ini akan dihapus permanen.", () => {
+        setLoading(true, "Menghapus catatan...");
+        callAPI("apiDeleteLog", [id])
+          .then(() => syncDB(() => showToast("Catatan dihapus.", "success")))
+          .catch(err => { setLoading(false); showToast("Gagal: " + (err?.message || err), "error"); });
+      });
+    }
+
+    function renderGuruReport() {
+      const logo = getLogo();
+      const students = myStudents();
+      const logs = myLogs();
+      const ref = state.db.reflections[state.currentUser.id] || { proud: "", challengeAndSupport: "", nextPlan: "" };
+      const todayStr = formatDateID(new Date().toISOString().split("T")[0]);
+
+      return `
+        <div class="space-y-6">
+          <div class="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div><h1 class="text-2xl font-extrabold text-kemdik-dark">Rekap & Cetak Laporan</h1><p class="text-sm text-slate-500">Administrasi 3: Refleksi Guru Wali & Laporan Resmi siap cetak / PDF</p></div>
+            <button onclick="window.print()" class="px-5 py-3 rounded-xl bg-kemdik-dark hover:bg-kemdik-primary text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2"><i class="fa-solid fa-print"></i> Cetak / Simpan PDF</button>
+          </div>
+
+          <div class="no-print bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-4">
+            <h2 class="text-base font-extrabold text-kemdik-dark">Isian Refleksi Guru Wali</h2>
+            <div class="grid gap-4">
+              <div><label class="block text-xs font-bold mb-1">Hal yang Membanggakan</label><textarea id="ref-proud" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">${escapeHtml(ref.proud)}</textarea></div>
+              <div><label class="block text-xs font-bold mb-1">Tantangan & Dukungan</label><textarea id="ref-chal" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">${escapeHtml(ref.challengeAndSupport)}</textarea></div>
+              <div><label class="block text-xs font-bold mb-1">Rencana Periode Berikutnya</label><textarea id="ref-next" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">${escapeHtml(ref.nextPlan)}</textarea></div>
+            </div>
+            <div class="flex justify-end"><button onclick="saveReflection()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Simpan Refleksi</button></div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-10 print-area text-slate-900 min-w-[650px]">
+              <div class="flex items-center gap-4 pb-4 border-b-4 border-double border-slate-900">
+                <img src="${logo}" onerror="this.src='${FALLBACK_LOGO}'" alt="Logo" class="w-16 h-16 sm:w-20 sm:h-20 object-contain shrink-0" />
+                <div class="flex-1 text-center">
+                  <div class="text-xs sm:text-sm font-semibold uppercase">${escapeHtml(state.db.schoolInfo.province || '')}</div>
+                  <div class="text-lg sm:text-2xl font-extrabold uppercase">${escapeHtml(state.db.schoolInfo.name)}</div>
+                  <div class="text-[11px] sm:text-xs text-slate-700">${escapeHtml(state.db.schoolInfo.address)}</div>
+                </div>
+              </div>
+              <div class="text-center my-6">
+                <h2 class="text-base sm:text-lg font-extrabold uppercase underline">Laporan Pelaksanaan Tugas Guru Wali</h2>
+                <p class="text-xs mt-0.5">Tahun Ajaran ${escapeHtml(state.db.schoolInfo.academicYear)} — Semester ${escapeHtml(state.db.schoolInfo.semester)}</p>
+              </div>
+              <table class="w-full text-xs mb-6">
+                <tr><td class="py-1 w-40 font-semibold">Nama Guru Wali</td><td>: ${escapeHtml(state.currentUser.name)}</td></tr>
+                <tr><td class="py-1 font-semibold">NIP</td><td>: ${escapeHtml(state.currentUser.nip || '-')}</td></tr>
+                <tr><td class="py-1 font-semibold">Mata Pelajaran / BK</td><td>: ${escapeHtml(state.currentUser.subject)}</td></tr>
+                <tr><td class="py-1 font-semibold">Jumlah Murid</td><td>: ${students.length} Murid</td></tr>
+              </table>
+              <h3 class="text-xs font-extrabold uppercase bg-slate-100 px-3 py-1.5 border border-slate-300 mb-2">I. Rekapitulasi Profil Murid Dampingan</h3>
+              <table class="w-full text-xs border-collapse border border-slate-400 mb-6">
+                <thead><tr class="bg-slate-50"><th class="border border-slate-400 p-2 w-8">No</th><th class="border border-slate-400 p-2 text-left">Nama / NISN</th><th class="border border-slate-400 p-2">Kelas</th><th class="border border-slate-400 p-2 text-left">Literasi & Numerasi</th><th class="border border-slate-400 p-2 text-left">Minat & Bakat</th><th class="border border-slate-400 p-2">Status</th></tr></thead>
+                <tbody>
+                  ${students.map((s, i) => `<tr><td class="border border-slate-400 p-2 text-center">${i + 1}</td><td class="border border-slate-400 p-2"><strong>${escapeHtml(s.name)}</strong><br/>${escapeHtml(s.nisn)}</td><td class="border border-slate-400 p-2 text-center">${escapeHtml(s.className)}</td><td class="border border-slate-400 p-2">Lit: ${escapeHtml(s.profile?.literacy || '-')}<br/>Num: ${escapeHtml(s.profile?.numeracy || '-')}</td><td class="border border-slate-400 p-2">${escapeHtml(s.profile?.talents || '-')}</td><td class="border border-slate-400 p-2 text-center font-semibold">${escapeHtml(s.profile?.earlyDetection || 'Normal')}</td></tr>`).join("") || `<tr><td colspan="6" class="border border-slate-400 p-3 text-center">Belum ada murid dampingan.</td></tr>`}
+                </tbody>
+              </table>
+              <h3 class="text-xs font-extrabold uppercase bg-slate-100 px-3 py-1.5 border border-slate-300 mb-2">II. Rekapitulasi Catatan Pendampingan</h3>
+              <table class="w-full text-xs border-collapse border border-slate-400 mb-6">
+                <thead><tr class="bg-slate-50"><th class="border border-slate-400 p-2 w-8">No</th><th class="border border-slate-400 p-2 text-left">Tanggal / Mode</th><th class="border border-slate-400 p-2 text-left">Fokus</th><th class="border border-slate-400 p-2 text-left">Ringkasan</th></tr></thead>
+                <tbody>
+                  ${logs.map((l, i) => `<tr><td class="border border-slate-400 p-2 text-center">${i + 1}</td><td class="border border-slate-400 p-2">${formatDateID(l.date)}<br/>${escapeHtml(l.mode)}</td><td class="border border-slate-400 p-2">${escapeHtml(l.focus)}</td><td class="border border-slate-400 p-2"><strong>Positif:</strong> ${escapeHtml(l.goodThings || '-')}<br/><strong>Tantangan:</strong> ${escapeHtml(l.challenges || '-')}<br/><strong>Dukungan:</strong> ${escapeHtml(l.supportNeeded || '-')}</td></tr>`).join("") || `<tr><td colspan="4" class="border border-slate-400 p-3 text-center">Belum ada catatan.</td></tr>`}
+                </tbody>
+              </table>
+              <h3 class="text-xs font-extrabold uppercase bg-slate-100 px-3 py-1.5 border border-slate-300 mb-2">III. Refleksi Guru Wali</h3>
+              <div class="border border-slate-400 p-3.5 text-xs space-y-2 mb-8">
+                <div><strong>1. Hal yang Membanggakan:</strong> ${escapeHtml(ref.proud || '-')}</div>
+                <div><strong>2. Tantangan & Dukungan:</strong> ${escapeHtml(ref.challengeAndSupport || '-')}</div>
+                <div><strong>3. Rencana Berikutnya:</strong> ${escapeHtml(ref.nextPlan || '-')}</div>
+              </div>
+              <div class="grid grid-cols-2 gap-8 text-xs mt-10 text-center">
+                <div><p>Mengetahui,</p><p class="font-semibold">Kepala ${escapeHtml(state.db.schoolInfo.name)}</p><div class="h-16"></div><p class="font-bold underline">${escapeHtml(state.db.schoolInfo.headmaster || '(........................................)')}</p><p>NIP. ${escapeHtml(state.db.schoolInfo.headmasterNip || '-')}</p></div>
+                <div><p>Kumai, ${todayStr}</p><p class="font-semibold">Guru Wali</p><div class="h-16"></div><p class="font-bold underline">${escapeHtml(state.currentUser.name)}</p><p>NIP. ${escapeHtml(state.currentUser.nip || '-')}</p></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function saveReflection() {
+      const ref = {
+        proud: document.getElementById("ref-proud").value.trim(),
+        challengeAndSupport: document.getElementById("ref-chal").value.trim(),
+        nextPlan: document.getElementById("ref-next").value.trim()
+      };
+      setLoading(true, "Menyimpan refleksi...");
+      callAPI("apiSaveReflection", [state.currentUser.id, ref])
+        .then(() => syncDB(() => showToast("Refleksi tersimpan ke laporan!", "success")))
+        .catch(err => { setLoading(false); showToast("Gagal: " + (err?.message || err), "error"); });
+    }
+
+    window.onload = function () {
+      restoreSession();
+      const cached = loadCache();
+      if (cached) {
+        state.db = cached;
+        render();
+        syncDB(null, true);
+      } else {
+        render();
+        syncDB(null, false);
+      }
+    };
+  </script>
+</body>
+</html>
